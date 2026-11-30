@@ -158,7 +158,7 @@ const E = {
 };
 
 // 숫자 키는 JS가 자동 정렬해서 순서가 섞이므로 ANSI 번호 순서를 직접 지정
-const ORDER = ['27','46','47N','47P','48','49','50','51','51LR','59','64','67G'];
+const ORDER = ['27','46','47P','47N','48','49','50','51','51LR','59','64','67G'];
 let cur = '51';
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
