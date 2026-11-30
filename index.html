@@ -157,6 +157,8 @@ const E = {
               {id:'k', label:'MULTIPLE FACTOR k', value:1}, {id:'p1', label:'주입 1 [%]', value:300}, {id:'p2', label:'주입 2 [%]', value:200} ] },
 };
 
+// 숫자 키는 JS가 자동 정렬해서 순서가 섞이므로 ANSI 번호 순서를 직접 지정
+const ORDER = ['27','46','47N','47P','48','49','50','51','51LR','59','64','67G'];
 let cur = '51';
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
@@ -311,7 +313,7 @@ function renderVerdict() {
 }
 
 function renderChips() {
-  $('chips').innerHTML = Object.keys(E).map(k => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k===cur}">${k === '51' ? '51/51G' : k === '50' ? '50/50G' : k}</button>`).join('');
+  $('chips').innerHTML = ORDER.map(k => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k===cur}">${k === '51' ? '51/51G' : k === '50' ? '50/50G' : k}</button>`).join('');
 }
 
 $('chips').addEventListener('click', ev => {
