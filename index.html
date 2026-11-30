@@ -139,7 +139,8 @@ const E = {
               {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','공통 Vn'], value:'110 (선간)'}, {id:'ub', label:'불평형률 계산법', type:'select', options:['G2K (Vmax−Vmin)/Vavg','NEMA·XGIPAM Max|V−Vavg|/Vavg'], value:'G2K (Vmax−Vmin)/Vavg'}, {id:'s', label:'설정 불평형률 [%]', value:20}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간: 계산 전압의 [%]', value:80}, {id:'mv', label:'측정한 R상 픽업 전압 [V] → 불평형률', value:''} ] },
   '47N': { name: '47N 역상 과전압 (NSOVR)', desc: '3상 상순 반대로 인가하면 상 전압 = V2. 3상을 같이 0.1V씩 올림 (상순 반대 유지)', fields: [
               {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'V2 설정', value:0.2}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120} ] },
-  '46':  { name: '46 역상 과전류 (NSOCR)', desc: '3상 상순 반대로 주입하면 상전류 = I2', fields: [
+  '46':  { name: '46 역상 과전류 (NSOCR)', desc: '한 상씩 주입하면 I2 = 주입전류 ÷ 3 → 설정의 3배를 넣음 (보고서 A·B·C상 따로 기록). 3상 상순 반대로 넣으면 상전류 = I2', fields: [
+              {id:'mode', label:'주입 방식', type:'select', options:['한 상씩 (×3)','3상 상순 반대 (×1)'], value:'한 상씩 (×3)'},
               {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'}, {id:'m', label:'I2 설정', value:0.08}, {id:'td', label:'TIME DELAY [s]', value:4}, {id:'p', label:'동작시간 주입 [%]', value:200} ] },
   '67G': { name: '67G 방향 지락 (SGR)', desc: 'ZCT 2차 설정 → 1차 주입값으로 환산', fields: [
               {id:'vo', label:'Vo 설정 [V]', value:38}, {id:'io', label:'Io 설정 (2차) [mA]', value:0.9},
@@ -230,10 +231,10 @@ function compute() {
       notes.push('한 상에만 전압을 주면 V2 = 주입전압 ÷ 3 → 3배를 넣어야 함');
       break; }
     case '46': {
-      const A = g('m') * IB;
-      pick('최소동작 (I2)', A, 'A', 3, `3상 상순 반대로 0.01A씩 올림`);
-      tpct('동작시간', g('td'), `${g('p')}% = ${f(A*g('p')/100,3)}A`);
-      notes.push('한 상에만 주입하면 I2 = 주입전류 ÷ 3 → 3배를 넣어야 함');
+      const I2 = g('m') * IB, one = (gs('mode') || '').startsWith('한'), A = one ? I2 * 3 : I2;
+      pick(one ? '최소동작 (한 상 주입 전류)' : '최소동작 (I2)', A, 'A', 2, one ? `R상만 ${f(A-0.1,2)}A에서 0.01A씩 올림, S·T상도 따로` : `3상 상순 반대로 0.01A씩 올림`);
+      tpct('동작시간', g('td'), `${g('p')}% = ${f(A*g('p')/100,2)}A${one ? ' (한 상)' : ' (3상 역상)'}`);
+      notes.push(one ? `I2 설정 ${f(I2,3)}A × 3 = ${f(A,2)}A (한 상만 넣으면 I2 = 주입전류 ÷ 3)` : `상전류 = I2 = ${f(I2,3)}A`);
       break; }
     case '67G': {
       const r = g('z1')/g('z2'), io1 = g('io') * r;
