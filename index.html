@@ -60,6 +60,10 @@ details[open] summary{margin-bottom:10px}
 .tolbox summary{font-size:.85rem}
 .range .bad{color:var(--warn)}
 .foot{font-size:.75rem;color:var(--muted)}
+.models{display:flex;flex-wrap:wrap;gap:6px}
+.mchip{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:7px 11px;font:600 .86rem var(--font-body);cursor:pointer}
+.mchip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.mchip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 </head><body>
 
@@ -67,9 +71,11 @@ details[open] summary{margin-bottom:10px}
 <div class="wrap">
   <header>
     <h1>계전기 판정 계산기</h1>
-    <p class="sub">설정값을 넣으면 픽업·동작시간 판정 범위가 바로 나와요. 기본 주입 %는 현장 메모 기준입니다.</p>
+    <p class="sub">기종을 고르고 요소를 고르면, 그 기종 공식과 매뉴얼 오차로 판정 범위가 나와요. 기본 주입 %는 현장 메모 기준입니다.</p>
   </header>
 
+  <div class="models" id="models" role="group" aria-label="기종 선택"></div>
+  <p class="sub" id="modelNote"></p>
   <div class="chips" id="chips" role="group" aria-label="보호요소 선택"></div>
 
   <section class="panel" id="inputs"></section>
@@ -130,15 +136,17 @@ const E = {
     fields: [ {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'}, {id:'m', label:'한시 설정', value:1}, curveSel('cv'), {id:'tl', label:'레버 (TL)', value:0.26},
               {id:'c', label:'추가시간 C [s]', value:0}, {id:'p1', label:'주입 1 [%]', value:200}, {id:'p2', label:'주입 2 [%]', value:300} ] },
   '27':  { name: '27 부족전압 (UVR)', desc: '전압을 내리면서 픽업 확인', fields: [
-              {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'설정', value:0.8}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:80} ] },
+              {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','110 (상, 190V 계통)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'설정', value:0.8}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:80},
+              {id:'how', label:'전압 내리는 방법 (선간 비교 계전기)', type:'select', options:['3상 같이','한 상만'], value:'3상 같이', only:['p3u']} ] },
   '59':  { name: '59 과전압 (OVR)', desc: '전압을 올리면서 픽업 확인', fields: [
-              {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'설정', value:1.1}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120} ] },
+              {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','110 (상, 190V 계통)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'설정', value:1.1}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120},
+              {id:'how', label:'전압 올리는 방법 (선간 비교 계전기)', type:'select', options:['3상 같이','한 상만'], value:'3상 같이', only:['p3u']} ] },
   '64':  { name: '64 지락 과전압 (OVGR)', desc: 'GPT 영상전압 Vo 단자에 인가', fields: [
               {id:'u', label:'설정 단위', type:'select', options:['Von 배수','V (2차)'], value:'Von 배수'}, {id:'m', label:'설정', value:0.2}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120} ] },
   '47P': { name: '47P 결상·전압 불평형 (POR)', desc: '설정 %를 R상 전압으로 바꿔 줌 (S·T는 기준 전압 그대로). 계전기가 선간(110V)인지 상(63.5V)인지, 불평형률 계산법(GIPAM3000은 NEMA/XGIPAM/G2K 설정)을 확인', fields: [
-              {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','공통 Vn'], value:'110 (선간)'}, {id:'ub', label:'불평형률 계산법', type:'select', options:['G2K (Vmax−Vmin)/Vavg','NEMA·XGIPAM Max|V−Vavg|/Vavg'], value:'G2K (Vmax−Vmin)/Vavg'}, {id:'s', label:'설정 불평형률 [%]', value:20}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간: 계산 전압의 [%]', value:80}, {id:'mv', label:'측정한 R상 픽업 전압 [V] → 불평형률', value:''} ] },
+              {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','110 (상, 190V 계통)','공통 Vn'], value:'110 (선간)'}, {id:'ub', label:'불평형률 계산법', type:'select', options:['G2K (Vmax−Vmin)/Vavg','NEMA·XGIPAM Max|V−Vavg|/Vavg'], value:'G2K (Vmax−Vmin)/Vavg'}, {id:'s', label:'설정 불평형률 [%]', value:20}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간: 계산 전압의 [%]', value:80}, {id:'mv', label:'측정한 R상 픽업 전압 [V] → 불평형률', value:''} ] },
   '47N': { name: '47N 역상 과전압 (NSOVR)', desc: '3상 상순 반대로 인가하면 상 전압 = V2. 3상을 같이 0.1V씩 올림 (상순 반대 유지)', fields: [
-              {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'V2 설정', value:0.2}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120} ] },
+              {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','110 (상, 190V 계통)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'V2 설정', value:0.2}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120} ] },
   '46':  { name: '46 역상 과전류 (NSOCR)', desc: '한 상씩 주입하면 I2 = 주입전류 ÷ 3 → 설정의 3배를 넣음 (보고서 A·B·C상 따로 기록). 3상 상순 반대로 넣으면 상전류 = I2', fields: [
               {id:'mode', label:'주입 방식', type:'select', options:['한 상씩 (×3)','3상 상순 반대 (×1)'], value:'한 상씩 (×3)'},
               {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'}, {id:'m', label:'I2 설정', value:0.08}, {id:'td', label:'TIME DELAY [s]', value:4}, {id:'p', label:'동작시간 주입 [%]', value:200} ] },
@@ -156,10 +164,63 @@ const E = {
   '49':  { name: '49 열동 (THR)', desc: 'IM = 설정 전류. 시험 % 는 IM 기준 (메모: IM × 3)', fields: [
               {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'}, {id:'m', label:'IM 설정', value:0.5}, {id:'tau', label:'THERMAL FACTOR τ [min]', value:10},
               {id:'k', label:'MULTIPLE FACTOR k', value:1}, {id:'p1', label:'주입 1 [%]', value:300}, {id:'p2', label:'주입 2 [%]', value:200} ] },
+  '32':  { name: '32 역전력 (RPR)', desc: 'P = 3 × 상전압 × I × cosθ. 180°에서 가장 잘 동작, 90°·270°·0°는 부동작. 3상 전류 각도를 같이 돌림(120° 간격 유지)', fields: [
+              {id:'vph', label:'시험 상전압 [V]', value:110}, {id:'s', label:'설정 [% Sn] (역전력은 −)', value:-15},
+              {id:'td', label:'TIME DELAY [s]', value:2}, {id:'ia', label:'경계각 시험 전류 [A]', value:2},
+              {id:'p', label:'동작시간: 180° 픽업의 [%]', value:200}, {id:'tsn', label:'픽업 최소 오차 [% Sn]', value:0.5} ] },
+  '51V': { name: '51V 전압 억제 과전류 (VROC)', desc: '전압이 낮을수록 픽업이 낮아짐. 기준은 정상분 전압 U1 → 3상 전압을 같이 내림. 전류는 0°(정방향)', fields: [
+              {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'}, {id:'m', label:'Iv> 설정', value:0.7}, {id:'td', label:'TIME DELAY [s]', value:4},
+              {id:'vph', label:'정격 상전압 [V]', value:110}, {id:'ux1', label:'Vx1 [%]', value:20}, {id:'ux2', label:'Vx2 [%]', value:80},
+              {id:'iy1', label:'Iy1 [%]', value:20}, {id:'iy2', label:'Iy2 [%]', value:100},
+              {id:'pts', label:'시험 전압들 [V] (쉼표)', value:'110,88,55,22,0', text:true}, {id:'p', label:'동작시간 주입 [%]', value:200} ] },
+  '67P': { name: '67P 방향 단락 (DOCR)', desc: '전류 크기 + 방향(각도 영역). 단상 방식은 고장상 전류를 건전상 선간전압 기준으로 봄 (R↔Vbc, S↔Vca, T↔Vab)', fields: [
+              {id:'meth', label:'시험 방법', type:'select', options:['단상 (건전상 선간전압)','3상 (정상분)'], value:'단상 (건전상 선간전압)'},
+              {id:'ba', label:'기준각 Base angle [°]', value:135}, {id:'sw', label:'동작영역 ± [°]', value:88}, {id:'at', label:'각도 오차 ± [°]', value:2},
+              {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'},
+              {id:'m', label:'67-1 설정', value:0.2}, curveSel('cv'), {id:'tl', label:'67-1 레버 (k)', value:0.5},
+              {id:'p1', label:'67-1 주입 1 [%]', value:200}, {id:'p2', label:'67-1 주입 2 [%]', value:300},
+              {id:'m3', label:'67-3 설정 (0이면 생략)', value:1.8}, {id:'td3', label:'67-3 TIME [s]', value:0.1}, {id:'p3', label:'67-3 주입 [%]', value:110},
+              {id:'tt3', label:'67-3 시간 오차 ±[%]', value:1}, {id:'tm3', label:'67-3 시간 최소 오차 ±[ms]', value:25} ] },
+  '67N': { name: '67N 방향 지락 (DGR)', desc: 'V0 0° 고정. Res 모드는 I0·cosφ ≥ 설정 → 경계각이 전류에 따라 바뀜. Sector 모드는 기준각 ± 섹터 고정', fields: [
+              {id:'mode', label:'모드', type:'select', options:['Res (저항분)','Sector (고정)'], value:'Res (저항분)'},
+              {id:'off', label:'기준각 [°] (V0 기준 I0)', value:180}, {id:'sec', label:'Sector ± [°] (Sector 모드)', value:88}, {id:'at', label:'각도 오차 ± [°]', value:2},
+              {id:'vt0', label:'VT0 2차 [V]', value:110}, {id:'vs', label:'V0 설정 [%]', value:20},
+              {id:'i1', label:'67N-1 I0 설정 [A 2차]', value:1.5}, curveSel('cv','NI'), {id:'tl', label:'67N-1 레버 (k)', value:0.3},
+              {id:'p1', label:'67N-1 주입 1 [%]', value:200}, {id:'p2', label:'67N-1 주입 2 [%]', value:300}, {id:'it', label:'각도시험 I0 [A]', value:3},
+              {id:'i3', label:'67N-3 I0 설정 [A] (0이면 생략)', value:2.5}, {id:'td3', label:'67N-3 TIME [s]', value:0.1}, {id:'p3', label:'67N-3 주입 [%]', value:110},
+              {id:'tt3', label:'67N-3 시간 오차 ±[%]', value:1}, {id:'tm3', label:'67N-3 시간 최소 오차 ±[ms]', value:30} ] },
+  '81':  { name: '81H / 81L 주파수 (OFR / UFR)', desc: '정격 전압을 넣은 채 주파수만 바꿈 (81L은 전압이 낮으면 블록). 시간시험은 설정 ± 스텝으로 한 번에', fields: [
+              {id:'fh', label:'81H 설정 [Hz] (0이면 생략)', value:63}, {id:'tdh', label:'81H TIME [s]', value:2},
+              {id:'fl', label:'81L 설정 [Hz] (0이면 생략)', value:58.5}, {id:'tdl', label:'81L TIME [s]', value:60},
+              {id:'tf', label:'주파수 오차 ±[mHz]', value:20}, {id:'stp', label:'시간시험 스텝 [Hz]', value:0.5} ] },
 };
 
+// 기종별: 보이는 요소, 매뉴얼 오차(tp 픽업 %, tt 시간 %, tmin 시간 최소 ms), 기본값
+const ALL = ['27','32','46','47P','47N','48','49','50','51','51LR','51V','59','64','67G','67N','67P','81'];
+const MODELS = {
+  gen: { name: '공통', note: '기종 공식이 따로 없는 계전기. 오차는 아래 "공통 설정" 값을 씀', order: ALL, tol: {}, def: {} },
+  g2k: { name: 'LS GIPAM 2000/2200', note: '오차 ±5%, 순시 ±20ms (현장 기준). 47P는 (Vmax−Vmin)/Vavg. 입력이 상마다 따로라 27·59는 R상만 내려도 됨',
+         order: ['27','46','47P','47N','48','49','50','51','51LR','59','64','67G'],
+         tol: { _all: {tp:5, tt:5}, '50': {tmin:20}, '67G': {tmin:20} }, def: { '47P': {ub:'G2K (Vmax−Vmin)/Vavg'} } },
+  g3k: { name: 'LS GIPAM 3000', note: '설정을 A·V로 직접 넣음. 정한시 시간 오차 ±5% 또는 35ms 중 큰 값 (매뉴얼 p.17). 47P 계산법(NEMA/XGIPAM/G2K)은 설정 확인',
+         order: ['27','46','47P','47N','48','49','50','51','51LR','59','64','67G'],
+         tol: { _all: {tp:5, tt:5, tmin:35} },
+         def: { _all: {u:'A (2차)'}, '46': {m:0.4}, '48': {m:4.5}, '49': {m:2.5}, '50': {m:50, tm:10}, '51': {m:5}, '51LR': {m:8.5}, '27': {u:'V (2차)', m:88}, '59': {u:'V (2차)', m:121}, '47N': {u:'V (2차)', m:22}, '64': {u:'V (2차)', m:38} } },
+  p3u: { name: 'Schneider P3U30', note: '27·59는 선간전압으로 비교 → 한 상만 움직이면 픽업이 달라짐. 51V·67P·67N·32·81 공식은 매뉴얼(P3U/en M/G006) 기준',
+         order: ['27','32','46','50','51','51V','59','67N','67P','81'],
+         tol: { '27': {tp:3, tt:1, tmin:30}, '59': {tp:3, tt:1, tmin:30}, '50': {tp:3, tt:1, tmin:25}, '51': {tp:3, tt:5, tmin:25},
+                '51V': {tp:3, tt:1, tmin:30}, '32': {tp:3, tt:1, tmin:150}, '67P': {tp:3, tt:5, tmin:30}, '67N': {tp:3, tt:5, tmin:30},
+                '81': {tt:1, tmin:30}, '46': {tp:1, tt:5, tmin:200} },
+         def: { '27': {vb:'110 (상, 190V 계통)', m:0.8, td:0.3}, '59': {vb:'110 (상, 190V 계통)', m:1.1, td:2},
+                '51': {m:0.95, cv:'VI', tl:0.4}, '50': {u:'A (2차)', m:92.5, td:300} } },
+};
+let model = 'gen';
+const MT = () => { const M = MODELS[model].tol || {}; return Object.assign({}, M._all || {}, M[cur] || {}); };
+const MD = (id) => { const D = MODELS[model].def || {}; const a = (D[cur] || {})[id]; return a !== undefined ? a : (D._all || {})[id]; };
+const fieldsOf = k => E[k].fields.filter(fd => !fd.only || fd.only.includes(model));
+
 // 숫자 키는 JS가 자동 정렬해서 순서가 섞이므로 ANSI 번호 순서를 직접 지정
-const ORDER = ['27','46','47P','47N','48','49','50','51','51LR','59','64','67G'];
+const ORDER = ALL;
 let cur = '51';
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
@@ -174,10 +235,15 @@ function compute() {
   const vbs = gs('vb') || '', VnE = vbs.startsWith('110') ? 110 : vbs.startsWith('63.5') ? 110/Math.sqrt(3) : Vn;
   const VB = b => u.startsWith('V (') ? 1 : b;
   const R = []; const notes = [];
-  const tp = isFinite(g('tp')) ? g('tp')/100 : tol, tt = isFinite(g('tt')) ? g('tt')/100 : tol, tmin = g('tmin');
+  const mt = MT();
+  const tp = isFinite(g('tp')) ? g('tp')/100 : mt.tp !== undefined ? mt.tp/100 : tol;
+  const tt = isFinite(g('tt')) ? g('tt')/100 : mt.tt !== undefined ? mt.tt/100 : tol;
+  const tmin = isFinite(g('tmin')) ? g('tmin') : mt.tmin !== undefined ? mt.tmin : NaN;
+  const ttms = isFinite(g('tt')) ? g('tt')/100 : mt.tt !== undefined && isFinite(mt.tmin) ? mt.tt/100 : 0;
   const pick = (title, center, unit, d, inj) => R.push({ title, inj, unit, d, ...rng(center, center * tp) });
   const tpct = (title, center, inj) => R.push({ title, inj, unit: 's', d: 3, ...rng(center, Math.max(center * tt, isFinite(tmin) ? tmin/1000 : 0)) });
-  const tms = (title, center, inj) => R.push({ title, inj, unit: 'ms', d: 1, ...rng(center, isFinite(tmin) ? tmin : tolms) });
+  const tms = (title, center, inj) => R.push({ title, inj, unit: 'ms', d: 1, ...rng(center, Math.max(center * ttms, isFinite(tmin) ? tmin : tolms)) });
+  const tdt = (title, center, inj, pc, ms) => R.push({ title, inj, unit: 's', d: 3, ...rng(center, Math.max(center * pc/100, ms/1000)) });
 
   if (u === 'A (1차)') notes.push(`1차 설정 → 2차 = 설정 × ${f(In,0)} ÷ ${f(ctp,0)} (CT ${f(ctp,0)}/${f(In,0)})`);
   switch (cur) {
@@ -199,6 +265,16 @@ function compute() {
       break; }
     case '27': case '59': case '64': {
       const base = VB(cur === '64' ? Von : VnE), V = g('m') * base;
+      if (cur !== '64' && model === 'p3u' && (gs('how') || '').startsWith('한')) {
+        // 선간 비교: R상만 x, S·T = B(정상 상전압). 선간² = x² + B·x + B²
+        const B = VnE, xs = UL => (-B + Math.sqrt(B*B - 4*(B*B - UL*UL))) / 2;
+        const UL = V * Math.sqrt(3), UT = UL * g('p')/100;
+        R.push({ title: '최소동작 (R상만)', inj: cur === '27' ? `S·T ${f(B,1)}V, R상 ${f(xs(UL)+3,1)}V에서 0.1V씩 내림` : `S·T ${f(B,1)}V, R상 ${f(xs(UL)-3,1)}V에서 0.1V씩 올림`,
+                 unit: 'V', d: 2, lo: xs(UL*(1-tp)), mid: xs(UL), hi: xs(UL*(1+tp)) });
+        tpct('동작시간', g('td'), `R상 ${f(xs(UT),2)}V (선간 ${f(UT,1)}V = ${g('p')}%)`);
+        notes.push(`선간 비교라서 R상만 움직이면 선간 = √(R² + ${f(B,1)}·R + ${f(B*B,0)}). 정정 선간 ${f(UL,1)}V가 되는 R = ${f(xs(UL),2)}V. 3상 같이 움직이면 ${f(V,1)}V`);
+        break;
+      }
       pick('최소동작', V, 'V', 2, cur === '27' ? `${f(V,1)}V 위에서 0.1V씩 내림` : `${f(V,1)}V 아래에서 0.1V씩 올림`);
       tpct('동작시간', g('td'), `${g('p')}% = ${f(V*g('p')/100,2)}V`);
       break; }
@@ -229,6 +305,77 @@ function compute() {
       pick('최소동작 (V2)', V, 'V', 2, `3상 상순 반대, ${f(Math.max(V-2.5,0),1)}V에서 3상 같이 0.1V씩 올림`);
       tpct('동작시간', g('td'), `${g('p')}% = 3상 ${f(V*g('p')/100,2)}V (상순 반대)`);
       notes.push('한 상에만 전압을 주면 V2 = 주입전압 ÷ 3 → 3배를 넣어야 함');
+      break; }
+    case '32': {
+      const V = g('vph'), Sn = 3 * V * In, P = Math.abs(g('s'))/100 * Sn, tW = Math.max(P * tp, Sn * g('tsn')/100), k3 = 3 * V;
+      R.push({ title: '최소동작 (180°, 3상 전류)', inj: `R 180° / S 60° / T 300°, ${f(P/k3 - 0.05,2)}A부터 0.01A씩`, unit: 'A', d: 3, lo: (P - tW)/k3, mid: P/k3, hi: (P + tW)/k3 });
+      const I = g('ia'), ang = pw => Math.acos(-pw / (k3 * I)) * 180 / Math.PI;
+      if (P / (k3 * I) >= 1) notes.push(`${f(I,2)}A로는 P가 설정에 못 미침 → 경계각 시험 전류를 키우세요`);
+      else {
+        R.push({ title: `경계각 1 (${f(I,2)}A, 90°에서 올림)`, inj: `3상 같이 1°씩 ↑`, unit: '°', d: 1, lo: ang(P - tW), mid: ang(P), hi: ang(P + tW) });
+        R.push({ title: `경계각 2 (${f(I,2)}A, 270°에서 내림)`, inj: `3상 같이 1°씩 ↓`, unit: '°', d: 1, lo: 360 - ang(P + tW), mid: 360 - ang(P), hi: 360 - ang(P - tW) });
+      }
+      tpct('동작시간', g('td'), `180°, ${g('p')}% = ${f(P/k3*g('p')/100,2)}A`);
+      notes.push(`Sn = 3 × ${f(V,1)}V × ${f(In,0)}A = ${f(Sn,1)}W → 설정 ${f(g('s'),1)}% = ${f(-P,1)}W. 90°·270°(P = 0)와 0°(정방향)는 부동작 확인`);
+      break; }
+    case '51V': {
+      const Iv = g('m') * IB, x1 = g('ux1')/100, x2 = g('ux2')/100, y1 = g('iy1')/100, y2 = g('iy2')/100, Vb = g('vph');
+      const yOf = x => x <= x1 ? y1 : x >= x2 ? y2 : y1 + (y2 - y1) * (x - x1) / (x2 - x1);
+      const pts = String(gs('pts') || '').split(/[,\s]+/).map(Number).filter(v => isFinite(v));
+      const tinj = [];
+      for (const v of pts) { const A = Iv * yOf(v / Vb); pick(`최소동작 @ ${f(v,1)}V`, A, 'A', 2, `3상 ${f(v,1)}V, 전류 0°, ${f(A*0.9,2)}A부터`); tinj.push(`${f(v,0)}V ${f(A*g('p')/100,2)}A`); }
+      tpct('동작시간 (모든 전압 같음)', g('td'), `${g('p')}%: ${tinj.join(' / ')}`);
+      const a = (y2 - y1) / (x2 - x1), b = y1 - a * x1;
+      notes.push(`직선 구간: y = ${f(a,4)}·x ${b < 0 ? '−' : '+'} ${f(Math.abs(b),4)} (x = 전압 ÷ ${f(Vb,1)}, ${f(x1*100,0)}% ~ ${f(x2*100,0)}%에서만). 픽업 = Iv> ${f(Iv,2)}A × y`);
+      notes.push('27 OFF (전압을 내리면 먼저 트립). 51V가 원래 미사용이면 시험 후 다시 OFF');
+      break; }
+    case '67P': {
+      const one = (gs('meth') || '').startsWith('단'), ba = g('ba'), sw = g('sw'), at = g('at');
+      const n360 = a => ((a % 360) + 360) % 360;
+      const ctr = one ? { T: 30 + ba, R: -90 + ba, S: 150 + ba } : { R: ba, S: ba - 120, T: ba + 120 };
+      const first = one ? 'T' : 'R', c0 = n360(ctr[first]);
+      R.push({ title: `${first}상 경계 1 (영역 밖에서 안으로)`, inj: `${first}상 최대감도 ${f(c0,0)}°`, unit: '°', d: 1, lo: c0 - sw - at, mid: c0 - sw, hi: c0 - sw + at });
+      R.push({ title: `${first}상 경계 2`, inj: `역방향 ${f(n360(c0+180),0)}° 부동작`, unit: '°', d: 1, lo: c0 + sw - at, mid: c0 + sw, hi: c0 + sw + at });
+      notes.push(one ? `단상: 최대감도각 T ${f(n360(ctr.T),0)}° (Vab 30°+${ba}) / R ${f(n360(ctr.R),0)}° (Vbc −90°+${ba}) / S ${f(n360(ctr.S),0)}° (Vca 150°+${ba}), 동작영역 ±${sw}°. 계전기가 선간전압을 90° 보정하면 T 중심 ${f(n360(ctr.T+90),0)}° → T상부터 확인`
+                     : `3상 평형: 전류 R ${f(n360(ctr.R),0)}° / S ${f(n360(ctr.S),0)}° / T ${f(n360(ctr.T),0)}°. 이 방식은 역전력이 돼서 32가 먼저 동작할 수 있음 → 32 OFF`);
+      const A1 = g('m') * IB, fn = CURVES[gs('cv')];
+      pick('67-1 최소동작', A1, 'A', 2, `최대감도각, ${f(A1*0.9,2)}A부터`);
+      for (const p of [g('p1'), g('p2')]) { const M = p/100; if (M > 1) tpct(`67-1 동작시간 ${p}%`, fn(M) * g('tl'), `${f(A1*M,2)}A`); }
+      const A3 = g('m3') * IB;
+      if (A3 > 0) {
+        pick('67-3 최소동작', A3, 'A', 2, `최대감도각, ${f(A3-0.3,2)}A부터`);
+        tdt('67-3 동작시간', g('td3'), `${g('p3')}% = ${f(A3*g('p3')/100,2)}A, 역방향도 이 전류로 부동작 확인`, g('tt3'), g('tm3'));
+        if (A1 * g('p2')/100 >= A3) notes.push(`67-1 ${g('p2')}%(${f(A1*g('p2')/100,2)}A)는 67-3 픽업 이상이라 67-3이 먼저 동작`);
+      }
+      if (A3 > maxA || A1 * g('p2')/100 > maxA) notes.push(`시험기 최대 ${maxA}A 초과 항목 있음`);
+      break; }
+    case '67N': {
+      const res = (gs('mode') || '').startsWith('Res'), c = g('off'), at = g('at'), It = g('it');
+      const V0 = g('vt0') * g('vs') / 100;
+      pick('V0 최소동작', V0, 'V', 2, `I0 ${f(Math.max(g('i1')*1.3, 2),1)}A ${f(c,0)}°, V0 0V부터 0.1V씩`);
+      pick('67N-1 I0 최소동작', g('i1'), 'A', 3, `V0 ${f(V0*1.5,1)}V 0°, I0 ${f(c,0)}°`);
+      if (res && g('i1') / It >= 1) notes.push('각도시험 I0가 설정보다 작아서 경계가 없음 → I0를 키우세요');
+      else {
+        const w = res ? Math.acos(g('i1') / It) * 180 / Math.PI : g('sec');
+        R.push({ title: `경계 위 (${res ? f(It,2) + 'A, ' : ''}밖에서 1°씩 ↓)`, inj: `${f(c + w + 3,0)}°부터`, unit: '°', d: 1, lo: c + w - at, mid: c + w, hi: c + w + at });
+        R.push({ title: `경계 아래 (밖에서 1°씩 ↑)`, inj: `${f(c - w - 3,0)}°부터`, unit: '°', d: 1, lo: c - w - at, mid: c - w, hi: c - w + at });
+        notes.push(res ? `Res: 경계 = ${f(c,0)}° ± arccos(${g('i1')} ÷ ${It}) = ±${f(w,1)}°. 역방향 ${f(c-180,0)}° 부동작` : `Sector: ${f(c,0)}° ± ${f(w,0)}° 고정 (정정표가 Res면 보고)`);
+      }
+      const fn = CURVES[gs('cv')];
+      for (const p of [g('p1'), g('p2')]) { const M = p/100; if (M > 1) tpct(`67N-1 동작시간 ${p}%`, fn(M) * g('tl'), `${f(c,0)}°, ${f(g('i1')*M,2)}A`); }
+      if (g('i3') > 0) {
+        pick('67N-3 I0 최소동작', g('i3'), 'A', 3, `${f(c,0)}°`);
+        tdt('67N-3 동작시간', g('td3'), `${f(c,0)}°, ${g('p3')}% = ${f(g('i3')*g('p3')/100,2)}A`, g('tt3'), g('tm3'));
+      }
+      notes.push('67N-1 각도·시간 시험 중 51N·67N-3 OFF (같은 I0를 봄) 또는 Start 신호로 확인. 모드·VT0·I0 입력(I0 / I0 Calc) 먼저 확인');
+      break; }
+    case '81': {
+      const tf = g('tf') / 1000, st = g('stp');
+      if (g('fh') > 0) { R.push({ title: '81H 최소동작', inj: `${f(g('fh')-0.1,2)}Hz에서 0.01Hz씩 ↑`, unit: 'Hz', d: 3, ...rng(g('fh'), tf) });
+                         tpct('81H 동작시간', g('tdh'), `60Hz → ${f(g('fh')+st,2)}Hz 스텝`); }
+      if (g('fl') > 0) { R.push({ title: '81L 최소동작', inj: `${f(g('fl')+0.1,2)}Hz에서 0.01Hz씩 ↓`, unit: 'Hz', d: 3, ...rng(g('fl'), tf) });
+                         tpct('81L 동작시간', g('tdl'), `60Hz → ${f(g('fl')-st,2)}Hz 스텝`); }
+      notes.push('정격 전압(3상)을 넣은 채 주파수만 바꿈. 81L은 전압이 낮으면 블록. 81R(df/dt)이 있으면 스텝 시험 중 OFF');
       break; }
     case '46': {
       const I2 = g('m') * IB, one = (gs('mode') || '').startsWith('한'), A = one ? I2 * 3 : I2;
@@ -273,17 +420,18 @@ function compute() {
   return { R, notes };
 }
 
+const skey = () => model === 'gen' ? 'rc_' + cur : 'rc_' + model + '_' + cur;
 function renderInputs() {
   const e = E[cur];
-  const saved = JSON.parse(store.get('rc_' + cur) || '{}');
+  let saved = {}; try { saved = JSON.parse(store.get(skey()) || '{}'); } catch(err) {}
   $('inputs').innerHTML = `<p class="ename">${e.name}</p><p class="edesc">${e.desc}</p><div class="grid">` +
-    e.fields.map(fd => {
-      const v = saved[fd.id] ?? fd.value;
+    fieldsOf(cur).map(fd => {
+      const md = MD(fd.id), v = saved[fd.id] ?? (md !== undefined ? md : fd.value);
       if (fd.type === 'select') return `<label for="f_${fd.id}">${fd.label}<select id="f_${fd.id}">${fd.options.map(o => `<option${o===v?' selected':''}>${o}</option>`).join('')}</select></label>`;
-      return `<label for="f_${fd.id}">${fd.label}<input id="f_${fd.id}" inputmode="decimal" value="${v}"></label>`;
+      return `<label for="f_${fd.id}">${fd.label}<input id="f_${fd.id}" ${fd.text ? 'inputmode="text"' : 'inputmode="decimal"'} value="${v}"></label>`;
     }).join('') + `</div>
-    <details class="tolbox"${TOLF.some(fd => (saved[fd.id] ?? '') !== '') ? ' open' : ''}><summary>이 계전기 판정 오차 (매뉴얼 값, 비우면 공통값)</summary><div class="grid">` +
-    TOLF.map(fd => `<label for="f_${fd.id}">${fd.label}<input id="f_${fd.id}" inputmode="decimal" value="${saved[fd.id] ?? ''}" placeholder="${fd.id==='tmin' ? '순시 ' + $('tolms').value : '공통 ' + $('tol').value}"></label>`).join('') +
+    <details class="tolbox"${TOLF.some(fd => (saved[fd.id] ?? '') !== '') ? ' open' : ''}><summary>판정 오차 (비우면 기종 매뉴얼 값 → 공통값)</summary><div class="grid">` +
+    TOLF.map(fd => `<label for="f_${fd.id}">${fd.label}<input id="f_${fd.id}" inputmode="decimal" value="${saved[fd.id] ?? ''}" placeholder="${MT()[fd.id] !== undefined ? MODELS[model].name.split(' ').pop() + ' ' + MT()[fd.id] : fd.id==='tmin' ? '순시 ' + $('tolms').value : '공통 ' + $('tol').value}"></label>`).join('') +
     `</div><p class="hint">시간 오차 = ±%와 최소 ±ms 중 큰 값. 순시(ms) 요소는 최소 ±ms를 고정 오차로 씀.</p></details>`;
 }
 
@@ -314,24 +462,34 @@ function renderVerdict() {
 }
 
 function renderChips() {
-  $('chips').innerHTML = ORDER.map(k => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k===cur}">${k === '51' ? '51/51G' : k === '50' ? '50/50G' : k}</button>`).join('');
+  const ord = MODELS[model].order; if (!ord.includes(cur)) cur = ord[0];
+  $('models').innerHTML = Object.entries(MODELS).map(([k, m]) => `<button class="mchip" type="button" data-m="${k}" aria-pressed="${k===model}">${m.name}</button>`).join('');
+  $('modelNote').textContent = MODELS[model].note;
+  $('chips').innerHTML = ord.map(k => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k===cur}">${k === '51' ? '51/51G' : k === '50' ? '50/50G' : k === '81' ? '81H/L' : k}</button>`).join('');
 }
 
 $('chips').addEventListener('click', ev => {
   const b = ev.target.closest('.chip'); if (!b) return;
-  cur = b.dataset.k; store.set('rc_cur', cur);
+  cur = b.dataset.k; store.set('rc_cur_' + model, cur);
   renderChips(); renderInputs(); $('meas').value = ''; renderResults();
 });
 $('inputs').addEventListener('input', () => {
-  const o = {}; for (const fd of [...E[cur].fields, ...TOLF]) o[fd.id] = $('f_' + fd.id).value;
-  store.set('rc_' + cur, JSON.stringify(o)); renderResults();
+  const o = {}; for (const fd of [...fieldsOf(cur), ...TOLF]) o[fd.id] = $('f_' + fd.id).value;
+  store.set(skey(), JSON.stringify(o)); renderResults();
+});
+$('models').addEventListener('click', ev => {
+  const b = ev.target.closest('.mchip'); if (!b) return;
+  model = b.dataset.m; store.set('rc_model', model);
+  const c = store.get('rc_cur_' + model); if (c && MODELS[model].order.includes(c)) cur = c;
+  renderChips(); renderInputs(); $('meas').value = ''; renderResults();
 });
 $('common').addEventListener('input', ev => { store.set('rc_' + ev.target.id, ev.target.value); renderResults(); });
 $('meas').addEventListener('input', renderVerdict);
 $('measTarget').addEventListener('change', renderVerdict);
 
 for (const id of ['In','Vn','Von','tol','tolms','maxA','ctp']) { const v = store.get('rc_' + id); if (v !== null) $(id).value = v; }
-const sc = store.get('rc_cur'); if (sc && E[sc]) cur = sc;
+const sm = store.get('rc_model'); if (sm && MODELS[sm]) model = sm;
+const sc = store.get('rc_cur_' + model) || store.get('rc_cur'); if (sc && E[sc]) cur = sc;
 renderChips(); renderInputs(); renderResults();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
