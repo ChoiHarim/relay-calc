@@ -105,7 +105,7 @@ details[open] summary{margin-bottom:10px}
     </div>
   </details>
 
-  <p class="foot">반한시: IEC NI 0.14/(M^0.02−1), VI 13.5/(M−1), EI 80/(M²−1), LTI 120/(M−1) × 레버. IEEE·SEL: TD × (A/(M^p−1)+B). SEL 곡선은 TD 눈금이 달라 매뉴얼 확인. 49: τ·ln(M²/(M²−k²)). 47P 불평형률 = (Vmax−Vmin)/Vavg×100. 다른 제조사는 매뉴얼 공식을 먼저 확인하세요.</p>
+  <p class="foot">반한시: IEC NI 0.14/(M^0.02−1), VI 13.5/(M−1), EI 80/(M²−1), LTI 120/(M−1) × 레버. IEEE·SEL: TD × (A/(M^p−1)+B). SEL 곡선은 TD 눈금이 달라 매뉴얼 확인. KEPCO(LS GIPAM 3000): TMS × (39.85/(M^1.95−1) + 1.084) (VI), TMS × (0.11/(M^0.02−1) + 0.42) (SI). 49: τ·ln(M²/(M²−k²)). 47P 불평형률 = (Vmax−Vmin)/Vavg×100. 다른 제조사는 매뉴얼 공식을 먼저 확인하세요.</p>
 </div>
 
 <script>
@@ -120,8 +120,9 @@ const CURVES = {
   'IEEE MI': ieee(0.0515, 0.114, 0.02), 'IEEE VI': ieee(19.61, 0.491, 2), 'IEEE EI': ieee(28.2, 0.1217, 2),
   'SEL U1': ieee(0.0104, 0.0226, 0.02), 'SEL U2': ieee(5.95, 0.18, 2), 'SEL U3': ieee(3.88, 0.0963, 2),
   'SEL U4': ieee(5.67, 0.0352, 2), 'SEL U5': ieee(0.00342, 0.00262, 0.02),
+  'KEPCO SI': ieee(0.11, 0.42, 0.02), 'KEPCO VI': ieee(39.85, 1.084, 1.95),
 };
-const curveSel = (id, def='VI') => ({ id, label: '곡선 (IEC / IEEE / SEL)', type: 'select', options: Object.keys(CURVES), value: def });
+const curveSel = (id, def='VI') => ({ id, label: '곡선 (IEC / IEEE / SEL / KEPCO)', type: 'select', options: Object.keys(CURVES), value: def });
 const TOLF = [
   {id:'tp', label:'픽업 오차 ±[%]', value:'', tol:true},
   {id:'tt', label:'시간 오차 ±[%]', value:'', tol:true},
