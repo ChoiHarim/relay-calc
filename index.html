@@ -163,8 +163,8 @@ const E = {
               {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'}, {id:'m', label:'LOCK 설정', value:1.7}, curveSel('cv'), {id:'tl', label:'레버 (TL)', value:0.21},
               {id:'st', label:'START TIME [s]', value:10}, {id:'p', label:'동작시간 주입 [%]', value:200} ] },
   '49':  { name: '49 열동 (THR)', desc: 'IM = 설정 전류. 시험 % 는 IM 기준 (메모: IM × 3)', fields: [
-              {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'}, {id:'m', label:'IM 설정', value:0.5}, {id:'tau', label:'THERMAL FACTOR τ [min]', value:10},
-              {id:'k', label:'MULTIPLE FACTOR k', value:1}, {id:'p1', label:'주입 1 [%]', value:300}, {id:'p2', label:'주입 2 [%]', value:200} ] },
+              {id:'u', label:'설정 단위', type:'select', options:['In 배수','A (2차)','A (1차)'], value:'In 배수'}, {id:'m', label:'IM 설정 (XGIPAM은 FLC)', value:0.5}, {id:'tau', label:'THERMAL FACTOR τ [min] (XGIPAM은 Heating Factor)', value:10},
+              {id:'k', label:'MULTIPLE FACTOR k', value:1, only:['gen','g2k','g3k','p3u']}, {id:'olc', label:'OLC (Over Load Constant)', value:1, only:['xg']}, {id:'sf', label:'SF (Service Factor)', value:1, only:['xg']}, {id:'th', label:'동작치 [%] (열량 트립 레벨)', value:100, only:['xg']}, {id:'p1', label:'주입 1 [%]', value:300}, {id:'p2', label:'주입 2 [%]', value:200} ] },
   '32':  { name: '32 역전력 (RPR)', desc: 'P = 3 × 상전압 × I × cosθ. 180°에서 가장 잘 동작, 90°·270°·0°는 부동작. 3상 전류 각도를 같이 돌림(120° 간격 유지)', fields: [
               {id:'vph', label:'시험 상전압 [V]', value:110}, {id:'s', label:'설정 [% Sn] (역전력은 −)', value:-15},
               {id:'td', label:'TIME DELAY [s]', value:2}, {id:'ia', label:'경계각 시험 전류 [A]', value:2},
@@ -209,7 +209,7 @@ const MODELS = {
          def: { _all: {u:'A (2차)'}, '46': {m:0.4}, '48': {m:4.5}, '49': {m:2.5}, '50': {m:50, tm:10}, '51': {m:5}, '51LR': {m:8.5}, '27': {u:'V (2차)', m:88}, '59': {u:'V (2차)', m:121}, '47N': {u:'V (2차)', m:22}, '64': {u:'V (2차)', m:38} } },
   xg:  { name: 'LS XGIPAM (-M 등)', note: '47P 불평형률 = Max(|Vphase−Vavg|) ÷ Vavg × 100, 설정 2~100% (매뉴얼 p.16). 매뉴얼에 픽업·시간 오차가 없어 현장 기준 ±5% 사용',
          order: ['27','46','47P','47N','48','49','50','51','51LR','59','64','67G'],
-         tol: { _all: {tp:5, tt:5} }, def: { '47P': {ub:'XGIPAM Max|Vphase−Vavg|/Vavg'} } },
+         tol: { _all: {tp:5, tt:5} }, def: { '47P': {ub:'XGIPAM Max|Vphase−Vavg|/Vavg'}, '49': {p1:200, p2:300} } },
   p3u: { name: 'Schneider P3U30', note: '27·59는 선간전압으로 비교 → 한 상만 움직이면 픽업이 달라짐. 51V·67P·67N·32·81 공식은 매뉴얼(P3U/en M/G006) 기준',
          order: ['27','32','46','50','51','51V','59','67N','67P','81'],
          tol: { '27': {tp:3, tt:1, tmin:30}, '59': {tp:3, tt:1, tmin:30}, '50': {tp:3, tt:1, tmin:25}, '51': {tp:3, tt:5, tmin:25},
@@ -410,14 +410,19 @@ function compute() {
       tpct('동작시간', t, `${g('p')}% = ${f(A*M,2)}A, 곡선 + START ${g('st')}s`);
       break; }
     case '49': {
-      const A = g('m') * IB, k = g('k'), tau = g('tau') * 60;
-      pick('최소동작', A, 'A', 2, `${f(A,2)}A 아래에서 0.01A씩 올림`);
+      const xg = model === 'xg';
+      const A = g('m') * IB, th = xg ? g('th')/100 : 1, k = xg ? g('sf') * g('olc') : g('k'), tau = g('tau') * 60;
+      const kk = k * Math.sqrt(th);   // 동작 경계 배수 (FLC 기준)
+      const nm = xg ? 'FLC' : 'IM';
+      if (xg) pick('최소동작', A * kk, 'A', 2, `FLC ${f(A,2)}A × k ${f(k,2)}${th !== 1 ? ' × √' + f(th,2) : ''} = ${f(A*kk,2)}A, 아래에서 0.01A씩 올림 (아주 오래 걸림)`);
+      else pick('최소동작', A, 'A', 2, `${f(A,2)}A 아래에서 0.01A씩 올림`);
       for (const p of [g('p1'), g('p2')]) {
         const M = p/100;
-        if (!(M > k)) { notes.push(`${p}% 는 k(${k}) 이하라 동작하지 않음`); continue; }
-        const t = tau * Math.log(M*M / (M*M - k*k));
-        tpct(`동작시간 ${p}%`, t, `IM × ${f(M,2)} = ${f(A*M,2)}A`);
+        if (!(M > kk)) { notes.push(`${p}% 는 동작 경계(${f(kk,3)}) 이하라 동작하지 않음`); continue; }
+        const t = tau * Math.log(M*M / (M*M - kk*kk));
+        tpct(`동작시간 ${p}%`, t, `${nm} × ${f(M,2)} = ${f(A*M,2)}A`);
       }
+      if (xg) notes.push(`XGIPAM: k = SF × OLC = ${f(k,2)}, t = τ × ln(M² ÷ (M² − 동작치 × k²)), M = 주입전류 ÷ FLC. 매뉴얼(p.18)엔 설정만 있고 식이 없어 IEC 60255-8 냉간 식으로 계산 → 첫 시험에서 실측과 맞는지 확인`);
       notes.push('시험 전 열 누적값이 0(냉간)인지 확인');
       break; }
   }
