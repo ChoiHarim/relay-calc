@@ -289,18 +289,19 @@ function compute() {
       // G2K: (B−X)/Vavg = v → X = B(3−2v)/(3+v)   NEMA/XGIPAM: (Vavg−X)/Vavg = 2(B−X)/(2B+X) = v → X = B(2−2v)/(2+v)
       const X = v => nema ? VnE * (2 - 2*v) / (2 + v) : VnE * (3 - 2*v) / (3 + v);
       const UB = x => nema ? 2*(VnE - x) / (2*VnE + x) * 100 : (VnE - x) / ((2*VnE + x)/3) * 100;
-      const x0 = X(s), xa = X(s*(1+tpp)), xb = X(s*(1-tpp));
-      R.push({ title: '최소동작 전압 (R상)', inj: `S·T ${f(VnE,1)}V, R상 ${f(x0+1.5,1)}V에서 0.1V씩 내림`, unit: 'V', d: 2, lo: xa, mid: x0, hi: xb });
-      R.push({ title: '최소동작 (불평형률로 보면)', inj: `설정 ${f(g('s'),1)}%`, unit: '%', d: 2, ...rng(g('s'), g('s')*tpp) });
+      const x0 = X(s), vr = rng(x0, x0*tpp);
+      // 현장 성적서: 판정기준 = 이론 전압(X) ± 5% (예: 89.3V → 84.8 ~ 93.8V)
+      R.push({ title: '최소동작 전압 (R상)', inj: `S·T ${f(VnE,1)}V, R상 ${f(vr.hi+1,1)}V에서 0.1V씩 내림`, unit: 'V', d: 2, ...vr });
+      notes.push(`판정 = 이론 전압 ${f(x0,2)}V ± ${f(tpp*100,0)}% (성적서 방식). 불평형률로 바꾸면 ${f(UB(vr.hi),1)} ~ ${f(UB(vr.lo),1)}%`);
       const Vx = x0 * g('p')/100, ub = UB(Vx);
       tpct('동작시간', g('td'), `R상 ${f(x0,2)} × ${g('p')}% = ${f(Vx,2)}V (불평형률 ${f(ub,1)}%)`);
       notes.push(nema ? `${ubn}: Max|V − Vavg| = Vavg − X → (Vavg − X) ÷ Vavg × 100 = ${f(g('s'),1)}%, Vavg = (${f(2*VnE,1)} + X) ÷ 3 → X = ${f(x0,2)}V`
                       : `G2K: (${f(VnE,1)} − X) ÷ ((${f(2*VnE,1)} + X) ÷ 3) × 100 = ${f(g('s'),1)}% → X = ${f(x0,2)}V`);
       const mv = g('mv');
       if (isFinite(mv)) {
-        const um = UB(mv), lo = g('s')*(1-tpp), hi = g('s')*(1+tpp);
-        R.unshift({ single: true, title: '측정 전압 → 불평형률 (보고서 기록값)', inj: `R상 ${f(mv,2)}V, S·T ${f(VnE,1)}V`, val: um, unit: '%', d: 2,
-                    ok: um >= lo - 1e-9 && um <= hi + 1e-9, rangeTxt: `${f(lo,2)} ~ ${f(hi,2)}%` });
+        const um = UB(mv);
+        R.unshift({ single: true, title: `측정 전압 판정 (불평형률 ${f(um,1)}%)`, inj: `R상 ${f(mv,2)}V, S·T ${f(VnE,1)}V`, val: mv, unit: 'V', d: 2,
+                    ok: mv >= vr.lo - 1e-9 && mv <= vr.hi + 1e-9, rangeTxt: `${f(vr.lo,2)} ~ ${f(vr.hi,2)}V` });
       }
       if (ub <= g('s')) notes.push(`R상 ${f(Vx,1)}V면 불평형률 ${f(ub,1)}%로 설정 이하라 동작하지 않음`);
       break; }
