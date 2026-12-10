@@ -209,10 +209,10 @@ const MODELS = {
   g3k: { name: 'LS GIPAM 3000 (FI·M·T)', note: '설정을 A·V로 직접 넣음. 정한시 시간 오차 ±5% 또는 35ms 중 큰 값 (매뉴얼 p.17). 47P 계산법(NEMA/XGIPAM/G2K)은 설정 확인',
          order: ['27','32','46','47P','47N','48','49','50','51','51LR','59','64','67G'],
          tol: { _all: {tp:5, tt:5, tmin:35} },
-         def: { _all: {u:'A (2차)'}, '46': {m:0.4}, '48': {m:4.5}, '49': {m:2.5}, '50': {m:50, tm:10}, '51': {m:5}, '51LR': {m:8.5}, '27': {u:'V (2차)', m:88}, '59': {u:'V (2차)', m:121}, '47N': {u:'V (2차)', m:22}, '64': {u:'V (2차)', m:38} } },
+         def: { _all: {u:'A (2차)'}, '32': {ia:15}, '46': {m:0.4}, '48': {m:4.5}, '49': {m:2.5}, '50': {m:50, tm:10}, '51': {m:5}, '51LR': {m:8.5}, '27': {u:'V (2차)', m:88}, '59': {u:'V (2차)', m:121}, '47N': {u:'V (2차)', m:22}, '64': {u:'V (2차)', m:38} } },
   xg:  { name: 'LS XGIPAM (-M·-T 등)', note: '47P 불평형률 = Max(|Vphase−Vavg|) ÷ Vavg × 100, 설정 2~100% (매뉴얼 p.16). 매뉴얼에 픽업·시간 오차가 없어 현장 기준 ±5% 사용',
          order: ['27','32','46','47P','47N','48','49','50','51','51LR','59','64','67G'],
-         tol: { _all: {tp:5, tt:5} }, def: { '47P': {ub:'XGIPAM Max|Vphase−Vavg|/Vavg'}, '49': {p1:200, p2:300} } },
+         tol: { _all: {tp:5, tt:5} }, def: { '47P': {ub:'XGIPAM Max|Vphase−Vavg|/Vavg'}, '49': {p1:200, p2:300}, '32': {ia:15, pn:0.2} } },
   p3u: { name: 'Schneider P3U30', note: '27·59는 선간전압으로 비교 → 한 상만 움직이면 픽업이 달라짐. 51V·67P·67N·32·81 공식은 매뉴얼(P3U/en M/G006) 기준',
          order: ['27','32','46','50','51','51V','59','67N','67P','81'],
          tol: { '27': {tp:3, tt:1, tmin:30}, '59': {tp:3, tt:1, tmin:30}, '50': {tp:3, tt:1, tmin:25}, '51': {tp:3, tt:5, tmin:25},
@@ -322,9 +322,20 @@ function compute() {
       const tW = (g3 || xgm) ? P * tp : Math.max(P * tp, Sn * g('tsn')/100);
       const k3 = xgm ? Pn / In : (one ? 1 : 3) * V;   // 정격전압·cosθ=1에서 전류 1A당 W
       const a0 = fwd ? 0 : 180, inj3 = fwd ? 'R 0° / S −120° / T 120°' : 'R 180° / S 60° / T 300°';
-      R.push({ title: `최소동작 (${a0}°, 3상 전류)`, inj: `${inj3}, ${f(Math.max(P/k3 - 0.05,0),2)}A부터 0.01A씩`, unit: 'A', d: 3, lo: (P - tW)/k3, mid: P/k3, hi: (P + tW)/k3 });
+      const ls = g3 || xgm;   // LS 성적서 양식: 이론치 전압·전류 각각 ±5%, 위상은 기록만
       const I = g('ia'), ang = pw => Math.acos((fwd ? 1 : -1) * pw / (k3 * I)) * 180 / Math.PI;
-      if (P / (k3 * I) >= 1) notes.push(`${f(I,2)}A로는 P가 설정에 못 미침 → 경계각 시험 전류를 키우세요`);
+      if (ls) {
+        const vinj = `전압 3상 ${f(V,0)}V (∠0, ∠240, ∠120) 고정`;
+        R.push({ title: '최소동작 전류', inj: `${vinj}, 전류 3상 ∠${a0} ${f(Math.max(P/k3*0.9,0),2)}A부터 0.01A씩 올림`, unit: 'A', d: 2, lo: (P - tW)/k3, mid: P/k3, hi: (P + tW)/k3 });
+        R.push({ title: '최소동작 전압', inj: `${vinj} (동작 때 전압 기록)`, unit: 'V', d: 2, ...rng(V, V*tp) });
+        tpct('Time 특성', g('td'), `∠${a0}, 전류 ${g('p')}% = ${f(P/k3*g('p')/100,2)}A`);
+        if (P / (k3 * I) >= 1) notes.push(`${f(I,1)}A로는 P가 설정에 못 미침 → 위상 측정 전류를 키우세요`);
+        else R.push({ title: `위상 측정 (기록용, 판정 없음)`, inj: `${vinj}, 전류 ${f(I,1)}A ∠가변 → 동작 시작 각도 2개 기록`, unit: '°', d: 1, lo: ang(P), mid: a0, hi: 360 - ang(P) });
+        notes.push(`성적서 기록: 이론치 ${f(V,0)}V / ${f(P/k3,2)}A, 판정 전압 ${f(V*(1-tp),2)} ~ ${f(V*(1+tp),2)}V, 전류 ${f((P-tW)/k3,2)} ~ ${f((P+tW)/k3,2)}A, 시간 ±${f(tt*100,0)}%. 위상 측정은 "${f(ang(P),0)}° − ${a0}° − ${f(360-ang(P),0)}°" 처럼 적음`);
+      }
+      if (!ls) R.push({ title: `최소동작 (${a0}°, 3상 전류)`, inj: `${inj3}, ${f(Math.max(P/k3 - 0.05,0),2)}A부터 0.01A씩`, unit: 'A', d: 3, lo: (P - tW)/k3, mid: P/k3, hi: (P + tW)/k3 });
+      if (ls) {}
+      else if (P / (k3 * I) >= 1) notes.push(`${f(I,2)}A로는 P가 설정에 못 미침 → 경계각 시험 전류를 키우세요`);
       else {
         if (fwd) {
           R.push({ title: `경계각 1 (${f(I,2)}A, 90°에서 내림)`, inj: `3상 같이 1°씩 ↓`, unit: '°', d: 1, lo: ang(P + tW), mid: ang(P), hi: ang(P - tW) });
@@ -334,7 +345,7 @@ function compute() {
         R.push({ title: `경계각 2 (${f(I,2)}A, 270°에서 내림)`, inj: `3상 같이 1°씩 ↓`, unit: '°', d: 1, lo: 360 - ang(P + tW), mid: 360 - ang(P), hi: 360 - ang(P - tW) });
         }
       }
-      tpct('동작시간', g('td'), `${a0}°, ${g('p')}% = ${f(P/k3*g('p')/100,2)}A`);
+      if (!ls) tpct('동작시간', g('td'), `${a0}°, ${g('p')}% = ${f(P/k3*g('p')/100,2)}A`);
       if (xgm) notes.push(`XGIPAM DPR(32P): 설정 0.01~1.50 Pn, 0.10~300s, FORWARD/REVERSE (매뉴얼 p.17). Pn = √3 × ${f(Vn,0)}V × ${f(In,0)}A = ${f(Pn,1)}W (2차, 정격 전압·전류의 3상 전력 — 매뉴얼에 정의 없어 표준 정의 사용) → 정격 전압이면 픽업 전류 = 설정 × In = ${f(Math.abs(g('pn')),2)} × ${f(In,0)}A = ${f(P/k3,3)}A. 전압은 평소 정격대로(3상 110V) 넣고 전류만 3상 같이. 처음 시험 때 계전기 계측화면 W ≈ ${f(Pn/In,1)} × 전류(A)인지 확인. 매뉴얼에 오차 없어 ±5%`);
       if (g3) notes.push(`GIPAM 3000 DPR(32P): 설정 15.0~500.0W, 조류방향 FORWARD/REVERSE (매뉴얼 p.14). P = ${one ? '' : '3 × '}${f(V,1)}V × I × cosθ → ${f(P,1)}W ÷ ${f(k3,1)} = ${f(P/k3,3)}A. 매뉴얼에 W가 3상 합계인지 한 상인지 없음 → 처음 시험 때 계전기 계측화면 W로 확인. ${fwd ? '0°에서 동작, 180°·90°·270°는 부동작' : '180°에서 동작, 0°·90°·270°는 부동작'}`);
       else if (!xgm) notes.push(`Sn = 3 × ${f(V,1)}V × ${f(In,0)}A = ${f(Sn,1)}W → 설정 ${f(g('s'),1)}% = ${f(-P,1)}W. 90°·270°(P = 0)와 0°(정방향)는 부동작 확인`);
