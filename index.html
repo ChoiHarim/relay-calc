@@ -330,7 +330,12 @@ function compute() {
         R.push({ title: '최소동작 전압', inj: `${vinj} (동작 때 전압 기록)`, unit: 'V', d: 2, ...rng(V, V*tp) });
         tpct('Time 특성', g('td'), `∠${a0}, 전류 ${g('p')}% = ${f(P/k3*g('p')/100,2)}A`);
         if (P / (k3 * I) >= 1) notes.push(`${f(I,1)}A로는 P가 설정에 못 미침 → 위상 측정 전류를 키우세요`);
-        else R.push({ title: `위상 측정 (기록용, 판정 없음)`, inj: `${vinj}, 전류 ${f(I,1)}A ∠가변 → 동작 시작 각도 2개 기록`, unit: '°', d: 1, lo: ang(P), mid: a0, hi: 360 - ang(P) });
+        else {
+          const b1 = ang(P), b2 = 360 - ang(P);
+          R.push({ title: `위상 측정 ① (${f(I,1)}A, 참고 ±5°)`, inj: `${vinj}, 전류 ${f(I,1)}A, ${fwd ? '0°에서 올려' : '90° 아래에서 올려'} 동작 시작 각도 기록`, unit: '°', d: 1, lo: b1 - 5, mid: b1, hi: b1 + 5 });
+          R.push({ title: `위상 측정 ② (${f(I,1)}A, 참고 ±5°)`, inj: `${fwd ? '360°(0°)에서 내려' : '270° 위에서 내려'} 동작 시작 각도 기록`, unit: '°', d: 1, lo: b2 - 5, mid: b2, hi: b2 + 5 });
+          notes.push('위상 측정은 성적서에 판정기준이 없음. 참고 ±5° = XGIPAM 매뉴얼 위상 계측 정확도(±5°)');
+        }
         notes.push(`성적서 기록: 이론치 ${f(V,0)}V / ${f(P/k3,2)}A, 판정 전압 ${f(V*(1-tp),2)} ~ ${f(V*(1+tp),2)}V, 전류 ${f((P-tW)/k3,2)} ~ ${f((P+tW)/k3,2)}A, 시간 ±${f(tt*100,0)}%. 위상 측정은 "${f(ang(P),0)}° − ${a0}° − ${f(360-ang(P),0)}°" 처럼 적음`);
       }
       if (!ls) R.push({ title: `최소동작 (${a0}°, 3상 전류)`, inj: `${inj3}, ${f(Math.max(P/k3 - 0.05,0),2)}A부터 0.01A씩`, unit: 'A', d: 3, lo: (P - tW)/k3, mid: P/k3, hi: (P + tW)/k3 });
