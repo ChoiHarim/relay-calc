@@ -140,7 +140,9 @@ const E = {
               {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','110 (상, 190V 계통)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'설정', value:0.8}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:80},
               {id:'how', label:'전압 내리는 방법 (선간 비교 계전기)', type:'select', options:['3상 같이','한 상만'], value:'3상 같이', only:['p3u']} ] },
   '59':  { name: '59 과전압 (OVR)', desc: '전압을 올리면서 픽업 확인', fields: [
-              {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','110 (상, 190V 계통)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'설정', value:1.1}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120},
+              {id:'u', label:'설정 단위', type:'select', options:['Vn 배수','V (2차)'], value:'Vn 배수'}, {id:'vb', label:'기준 전압', type:'select', options:['110 (선간)','63.5 (상, 110÷√3)','110 (상, 190V 계통)','공통 Vn'], value:'110 (선간)'}, {id:'m', label:'설정', value:1.1},
+              {id:'ch', label:'특성 (CURVE)', type:'select', options:['정한시','VI','NI','EI','LTI'], value:'정한시', only:['gen','g2k','g3k','xg']}, {id:'tl', label:'반한시 T.D (레버)', value:0.05, only:['gen','g2k','g3k','xg']},
+              {id:'td', label:'TIME DELAY [s] (정한시)', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120}, {id:'p2', label:'동작시간 주입 2 [%] (반한시)', value:150, only:['gen','g2k','g3k','xg']},
               {id:'how', label:'전압 올리는 방법 (선간 비교 계전기)', type:'select', options:['3상 같이','한 상만'], value:'3상 같이', only:['p3u']} ] },
   '64':  { name: '64 지락 과전압 (OVGR)', desc: 'GPT 영상전압 Vo 단자에 인가', fields: [
               {id:'u', label:'설정 단위', type:'select', options:['Von 배수','V (2차)'], value:'Von 배수'}, {id:'m', label:'설정', value:0.2}, {id:'td', label:'TIME DELAY [s]', value:2}, {id:'p', label:'동작시간 주입 [%]', value:120} ] },
@@ -283,6 +285,16 @@ function compute() {
         break;
       }
       pick('최소동작', V, 'V', 2, cur === '27' ? `${f(V,1)}V 위에서 0.1V씩 내림` : `${f(V,1)}V 아래에서 0.1V씩 올림`);
+      const ch = cur === '59' ? (gs('ch') || '정한시') : '정한시';
+      if (ch !== '정한시' && CURVES[ch]) {
+        for (const pp of [g('p'), g('p2')]) {
+          if (!isFinite(pp)) continue;
+          const M = pp/100;
+          if (!(M > 1)) { notes.push(`${pp}% 는 설정 이하라 동작하지 않음`); continue; }
+          tpct(`동작시간 ${pp}%`, CURVES[ch](M) * g('tl'), `${pp}% = ${f(V*M,2)}V`);
+        }
+        notes.push(`59 반한시 IEC ${ch}: t = 레버 × 곡선값, M = 주입 전압 ÷ 설정 전압 (예: VI 13.5 ÷ (M − 1) × ${g('tl')}). TIME DELAY 칸은 안 씀`);
+      } else
       tpct('동작시간', g('td'), `${g('p')}% = ${f(V*g('p')/100,2)}V`);
       break; }
     case '47P': {
